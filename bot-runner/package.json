@@ -1,0 +1,13 @@
+{
+  "name": "asili-grid-bot-runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runs on a GitHub Actions schedule. Connects to Deriv, runs the grid-trading check, and reports the result back to the Asili Grid Bot dashboard (a Cloudflare Worker) so it can be seen and charted there.",
+  "scripts": {
+    "start": "node run.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

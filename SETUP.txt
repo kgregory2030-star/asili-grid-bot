@@ -1,0 +1,202 @@
+ASILI GRID BOT — SETUP GUIDE
+=============================
+
+WHAT THIS IS
+------------
+A small automated trading engine, built from scratch (not Deriv's own bot
+tool), that runs on Deriv's demo account for now. It watches the price of
+a Deriv synthetic index (default: Volatility 75 Index, symbol "R_75") and
+runs a simple "buy low, sell high in small steps" strategy. It also has
+its own small, PIN-protected dashboard page (built for just one person —
+you) so you can see what it's doing and change its settings without
+touching code.
+
+  - It lays out a ladder of price levels below the price it saw when it
+    first started.
+  - When the price drops to an empty level, it opens a small position
+    (a Multiplier "MULTUP" contract — a leveraged bet that price goes up).
+  - Each position has its own take-profit point one step above where it
+    opened. When price reaches that, the bot closes that one position and
+    banks the small profit.
+  - It will never have more than GRID_MAX_OPEN positions open at once —
+    this is the safety ceiling so a long price slide can't blow up the
+    risk beyond what we intended.
+
+IMPORTANT — TWO MOVING PARTS NOW
+----------------------------------
+We found out (29 Dec 2026) that Cloudflare won't let this Worker connect
+to Deriv's server directly — Deriv's server also sits behind Cloudflare,
+and Cloudflare blocks a Worker from reaching another Cloudflare-protected
+address that way. So the bot is now split into two pieces:
+
+  1. THE DASHBOARD (Cloudflare Worker, in src/) — what you already set
+     up. Shows status, charts, and lets you change settings. Stays
+     exactly where it is; nothing changes here except it no longer tries
+     to talk to Deriv itself.
+
+  2. THE ENGINE (bot-runner/ + .github/workflows/) — the part that
+     actually connects to Deriv, checks the price, and opens/closes
+     positions. This now runs for free on GitHub, on a schedule, because
+     GitHub's machines don't have the Cloudflare restriction. Every time
+     it runs, it reads your settings from the dashboard, does its check,
+     and reports the result back so the dashboard can show it.
+
+You only need to do Part 6 (GitHub) once, in addition to Parts 1-4 you've
+already done for the dashboard.
+
+IMPORTANT — THIS IS STILL A DEMO
+---------------------------------
+Everything below should be pointed at your DEMO Deriv account and its
+API token, not your real one. We are testing the engine's behaviour with
+fake money before ever connecting real shillings.
+
+
+PART 1 — Create a Cloudflare KV namespace (the bot's memory)
+--------------------------------------------------------------
+Already done if you've deployed before — skip to Part 6 unless you're
+setting this up fresh. This is where the bot remembers its grid levels
+and open positions between runs.
+
+1. In your terminal, inside this asili-grid-bot folder, run:
+     npx wrangler kv namespace create GRID_STATE
+2. It will print something like:
+     [[kv_namespaces]]
+     binding = "GRID_STATE"
+     id = "abcd1234...."
+3. Open wrangler.toml in this folder (Notepad is fine) and replace the
+   line that says:
+     id = "REPLACE_WITH_KV_NAMESPACE_ID"
+   with the real id it printed. Save the file.
+
+
+PART 2 — Install dependencies and log in to Cloudflare
+---------------------------------------------------------
+1. Open a terminal inside this folder.
+2. Run:
+     npm install
+3. Run:
+     npx wrangler login
+
+
+PART 3 — Deploy the dashboard
+--------------------------------
+Run:
+     npx wrangler deploy
+
+This publishes the dashboard to a URL like:
+     https://asili-grid-bot.<your-subdomain>.workers.dev
+
+
+PART 4 — Add the Worker's secrets (Settings → Variables and secrets)
+-----------------------------------------------------------------------------
+Open this Worker in the Cloudflare dashboard → Settings → Variables and
+Secrets, and add these as Secrets (or use `npx wrangler secret put NAME`
+from your terminal, which also works and avoids the dashboard entirely):
+
+  DASHBOARD_PIN   - make up any PIN (e.g. a 6-digit number). This is what
+                   unlocks the dashboard page.
+
+  BOT_API_KEY     - a brand-new secret you invent (e.g. a long random
+                   string). This is NOT your PIN — it's a separate key
+                   that only the GitHub engine uses to read/write status.
+                   Make it up now; you'll reuse it in Part 6.
+
+Note: DERIV_API_TOKEN now lives on the GitHub side (Part 6), not here —
+the dashboard itself never talks to Deriv anymore, so it doesn't need it.
+
+Optional — only add these as STARTING defaults. Once deployed, you can
+also change all of these live from the dashboard page itself without
+redeploying:
+
+  DERIV_SYMBOL        - default "R_75" (Volatility 75 Index). Other
+                         choices: R_10, R_25, R_50, R_100
+  DERIV_APP_ID         - default "1089" (a public demo app id).
+  GRID_SPACING_PCT     - default "0.005" (0.5% between each grid step)
+  GRID_LEVELS          - default "5" (how many steps below the starting
+                         price)
+  GRID_STAKE           - default "1" (stake per position, in account
+                         currency — on the demo account this is $1 of the
+                         $10,000 fake balance)
+  GRID_MULTIPLIER      - default "20" (the leverage multiplier Deriv
+                         applies to the position)
+  GRID_MAX_OPEN        - default "5" (the hard ceiling on simultaneous
+                         open positions)
+
+After adding/changing variables, redeploy once with:
+     npx wrangler deploy
+
+
+PART 5 — Using the dashboard
+--------------------------------
+Visit the Worker's own web address in a browser. You'll see a simple PIN
+box — enter the DASHBOARD_PIN you set in Part 4.
+
+Once unlocked, you'll see:
+  - Current price, how many positions are open, profit so far, and when
+    it last ran (updated automatically by the GitHub engine every few
+    minutes — see Part 6).
+  - A settings form — change the symbol, grid spacing, number of levels,
+    stake, multiplier, or the safety ceiling, then click "Save settings."
+    Changes apply on the engine's very next run, no redeploy needed.
+
+The PIN is remembered in that browser until you close the tab.
+
+
+PART 6 — Set up the GitHub engine (does the actual trading)
+----------------------------------------------------------------
+This is the new part. It runs the bot-runner/ script for free, on a
+schedule, using a GitHub account instead of Cloudflare.
+
+1. If you don't already have one, create a free account at github.com.
+
+2. Once signed in, click the "+" in the top-right corner, then
+   "New repository."
+     - Name it e.g. "asili-grid-bot"
+     - Set it to PUBLIC (this keeps GitHub's automated runs free and
+       unlimited — a private repo has a monthly limit).
+     - Leave everything else as-is, click "Create repository."
+
+3. On the new (empty) repository's page, click "uploading an existing
+   file" (a link in the middle of the page).
+
+4. On your computer, open the folder where you unzipped this project
+   (the one with wrangler.toml, src, bot-runner, .github in it). Drag
+   the WHOLE CONTENTS of that folder (not the folder itself — its
+   contents) into the GitHub upload box in your browser. This should
+   include the hidden ".github" folder with your workflow file inside —
+   if your file manager hides folders starting with a dot, turn on
+   "show hidden files" first (in Windows File Explorer: View → Show →
+   Hidden items).
+
+5. Scroll down, click "Commit changes."
+
+6. Now add the three secrets this engine needs. In your new repository,
+   click "Settings" (top menu of the repo, not your account settings),
+   then in the left sidebar "Secrets and variables" → "Actions."
+   Click "New repository secret" three times, adding:
+
+     DERIV_API_TOKEN  - the Deriv demo token you saved in Notepad
+     WORKER_URL       - your dashboard's address, e.g.
+                        https://asili-grid-bot.<your-subdomain>.workers.dev
+     BOT_API_KEY      - the SAME value you set as BOT_API_KEY on
+                        Cloudflare in Part 4 (must match exactly)
+
+7. Click the "Actions" tab at the top of the repository. You should see
+   a workflow called "Asili Grid Bot." Click on it, then click the
+   "Run workflow" button (top-right of that page) to trigger the very
+   first check immediately, instead of waiting for the schedule.
+
+8. After it finishes (usually under a minute), go back to your dashboard
+   page in your browser, press F5 to reload, and you should see fresh
+   numbers. From now on, it runs automatically every few minutes without
+   you doing anything.
+
+
+WHAT TO EXPECT ON THE FIRST FEW RUNS
+---------------------------------------
+This is the very first version of a brand-new engine talking to a brand-
+new API, so some of the exact field names Deriv expects may need small
+adjustments once we see real responses. If a run fails, click on it in
+the GitHub "Actions" tab to see what it printed, and send me a screenshot
+— I'll fix whatever needs fixing. This is expected and normal for a first
+build — we adjust from here.

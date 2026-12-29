@@ -1,0 +1,17 @@
+name = "asili-grid-bot"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# No [triggers]/cron here anymore — Cloudflare Workers are blocked from
+# reaching Deriv's server directly (Cloudflare error 1016), so the actual
+# checks now run on a GitHub Actions schedule instead (see /bot-runner
+# and SETUP.txt). This Worker only serves the dashboard and a small API
+# that the GitHub-side script reads from and writes to.
+
+# Stores the bot's own memory between runs: the grid's price levels,
+# which ones currently have an open position, and the running totals.
+# Cloudflare creates this automatically on first deploy if it does not
+# exist yet (see SETUP.txt).
+[[kv_namespaces]]
+binding = "GRID_STATE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
