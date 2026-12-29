@@ -27,7 +27,9 @@ import WebSocket from "ws";
 const DERIV_WS_URL = "wss://ws.derivws.com/websockets/v3";
 
 const DERIV_API_TOKEN = process.env.DERIV_API_TOKEN;
-const WORKER_URL = process.env.WORKER_URL;
+// Strip any trailing slash(es) so "https://x.workers.dev/" and
+// "https://x.workers.dev" both work the same way.
+const WORKER_URL = (process.env.WORKER_URL || "").replace(/\/+$/, "");
 const BOT_API_KEY = process.env.BOT_API_KEY;
 
 if (!DERIV_API_TOKEN || !WORKER_URL || !BOT_API_KEY) {
@@ -129,11 +131,18 @@ function buildFreshGrid(centerPrice, cfg) {
 }
 
 async function fetchContext() {
-  const resp = await fetch(`${WORKER_URL}/api/bot/context`, {
+  const url = `${WORKER_URL}/api/bot/context`;
+  console.log(`Fetching: ${url}`);
+  const resp = await fetch(url, {
     headers: { "X-Bot-Key": BOT_API_KEY },
   });
   if (!resp.ok) {
-    throw new Error(`Could not read settings from the dashboard (status ${resp.status})`);
+    let bodySnippet = "";
+    try { bodySnippet = (await resp.text()).slice(0, 150); } catch (e) { /* ignore */ }
+    throw new Error(
+      `Could not read settings from the dashboard (status ${resp.status})` +
+      (bodySnippet ? ` - body: ${bodySnippet}` : "")
+    );
   }
   return resp.json();
 }
