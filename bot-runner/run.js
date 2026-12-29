@@ -29,7 +29,7 @@ const DERIV_WS_URL = "wss://ws.derivws.com/websockets/v3";
 const DERIV_API_TOKEN = process.env.DERIV_API_TOKEN;
 // Strip any trailing slash(es) so "https://x.workers.dev/" and
 // "https://x.workers.dev" both work the same way.
-const WORKER_URL = (process.env.WORKER_URL || "").replace(/\/+$/, "");
+const WORKER_URL = (process.env.WORKER_URL || "").trim().replace(/\/+$/, "");
 const BOT_API_KEY = process.env.BOT_API_KEY;
 
 if (!DERIV_API_TOKEN || !WORKER_URL || !BOT_API_KEY) {
