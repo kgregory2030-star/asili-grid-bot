@@ -179,6 +179,21 @@ async function main() {
     errors: [],
   };
 
+    // Diagnostic only: a plain (non-upgrade) HTTPS request to the same host,
+  // so we can see the actual Cloudflare error code behind a generic
+  // "Unexpected server response: 530" from the WebSocket library, which
+  // doesn't show the response body on its own.
+  try {
+    const diagResp = await fetch(
+      `https://ws.derivws.com/websockets/v3?app_id=${encodeURIComponent(cfg.appId)}`,
+      { method: "GET" }
+    );
+    const diagText = (await diagResp.text()).slice(0, 150);
+    result.errors.push(`diag: plain HTTPS fetch got status ${diagResp.status}, body: ${diagText}`);
+  } catch (e) {
+    result.errors.push(`diag: plain HTTPS fetch threw: ${e.message}`);
+  }
+
   let state = existingState;
   const session = new DerivSession(cfg.appId);
   try {
